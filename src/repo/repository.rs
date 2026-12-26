@@ -326,6 +326,30 @@ impl Repository {
         Ok((head, mtime))
     }
 
+    /// Return the base for incremental extraction. A copied data directory can
+    /// contain a valid HEAD even though no files have been extracted here.
+    pub fn read_head_for_extraction(
+        &self,
+    ) -> Result<(Option<SnapshotId>, Option<SystemTime>), Error> {
+        let head = self.read_head()?;
+        if head.0.is_none() {
+            return Ok(head);
+        }
+
+        let mut entries = self.path.read_dir()?;
+        let Some(first) = entries.next().transpose()? else {
+            // The data directory is outside the worktree.
+            return Ok((None, None));
+        };
+        if entries.next().transpose()?.is_none()
+            && first.file_type()?.is_dir()
+            && first.path().canonicalize()? == self.data_dir()
+        {
+            return Ok((None, None));
+        }
+        Ok(head)
+    }
+
     /// The base path of the repository.
     pub fn path(&self) -> &Path {
         &self.path
@@ -479,7 +503,7 @@ impl Repository {
         snapshot_id: SnapshotId,
         opts: ExtractOptions,
     ) -> Result<ExtractResult, Error> {
-        let (head, head_time) = self.read_head()?;
+        let (head, head_time) = self.read_head_for_extraction()?;
 
         if head.is_some() && head_time.is_none() && !opts.force() {
             warn!("The OS/filesystem does not support file creation timestamps!");

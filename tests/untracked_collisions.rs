@@ -173,3 +173,56 @@ fn forced_reset_can_recover_a_missing_head_index() {
     succeeds(root, &["extract", "b", "--reset", "--force", "--verify"]);
     assert_eq!(fs::read(root.join("common")).unwrap(), b"b");
 }
+
+#[test]
+fn empty_worktree_restores_the_current_snapshot() {
+    let tree = TempTree::new();
+    let root = &tree.0;
+    fs::write(root.join("common"), b"a").unwrap();
+    succeeds(root, &["store", "a"]);
+    fs::remove_file(root.join("common")).unwrap();
+
+    succeeds(root, &["extract", "a", "--verify"]);
+    assert_eq!(fs::read(root.join("common")).unwrap(), b"a");
+}
+
+#[test]
+fn missing_head_index_is_ignored_only_for_an_empty_worktree() {
+    let tree = TempTree::new();
+    let root = &tree.0;
+    fs::write(root.join("common"), b"a").unwrap();
+    succeeds(root, &["store", "a"]);
+    fs::write(root.join("common"), b"b").unwrap();
+    succeeds(root, &["store", "b"]);
+    fs::remove_file(root.join("elfshaker_data/packs/loose/b.pack.idx")).unwrap();
+    fs::remove_file(root.join("common")).unwrap();
+
+    fs::write(root.join(".keep"), b"local").unwrap();
+    assert!(!cli(root, &["extract", "a"]).status.success());
+    assert_eq!(fs::read(root.join(".keep")).unwrap(), b"local");
+    fs::remove_file(root.join(".keep")).unwrap();
+
+    succeeds(root, &["extract", "a", "--verify"]);
+    assert_eq!(fs::read(root.join("common")).unwrap(), b"a");
+}
+
+#[test]
+fn empty_worktree_with_external_data_dir_restores_all_files() {
+    let tree = TempTree::new();
+    let root = &tree.0;
+    fs::write(root.join("common"), b"a").unwrap();
+    succeeds(root, &["store", "a"]);
+    let destination = TempTree::new();
+    let data_dir = root.join("elfshaker_data");
+    succeeds(
+        &destination.0,
+        &[
+            "--data-dir",
+            data_dir.to_str().unwrap(),
+            "extract",
+            "a",
+            "--verify",
+        ],
+    );
+    assert_eq!(fs::read(destination.0.join("common")).unwrap(), b"a");
+}

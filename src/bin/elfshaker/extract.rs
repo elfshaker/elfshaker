@@ -42,7 +42,7 @@ pub(crate) fn run(matches: &ArgMatches) -> Result<(), Box<dyn Error>> {
         r => r?,
     };
 
-    match repo.read_head()? {
+    match repo.read_head_for_extraction()? {
         (Some(h), _) if h == new_head && !is_reset => {
             // The specified snapshot is already extracted and --reset is not specified,
             // so this is a no-op.
